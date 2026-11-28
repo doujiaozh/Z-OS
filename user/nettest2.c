@@ -13,13 +13,27 @@ __attribute__((noreturn)) void _start(void) {
     zmark(USER_MARK_START);
     long configured_port = zgettestport();
     unsigned long remote_port = configured_port > 0 ? (unsigned long)configured_port : USER_TCP_PORT;
-    long descriptor = zsocket_stream();
+    long descriptor = 0;
+    long connected = -1;
+    for (int attempt = 0; attempt < 4 && connected != 0; attempt++) {
+        if (descriptor > 0) {
+            zsocket_close(descriptor);
+        }
+        descriptor = zsocket_stream();
+        if (descriptor <= 0) {
+            continue;
+        }
+        connected = zconnect(descriptor, USER_TCP_REMOTE, remote_port);
+        if (connected != 0) {
+            zwrite("nettest2: connect retry\n");
+        }
+    }
     if (descriptor <= 0) {
         zmark(USER_MARK_FAILURE);
         zwrite("nettest2: socket failed\n");
         zexit(1);
     }
-    if (zconnect(descriptor, USER_TCP_REMOTE, remote_port) != 0) {
+    if (connected != 0) {
         zmark(USER_MARK_FAILURE);
         zwrite("nettest2: connect failed\n");
         zsocket_close(descriptor);
