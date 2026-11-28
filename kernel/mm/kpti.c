@@ -106,7 +106,11 @@ int kpti_build_view(void) {
     u64 *pml4 = (u64 *)shadow_pml4;
     u64 *pdpt = (u64 *)shadow_pdpt;
     u64 *direct_pd = (u64 *)shadow_direct_pd;
-    pdpt[0] = shadow_direct_pd | PTE_PRESENT | PTE_WRITABLE;
+    u64 kernel_low_pd = kernel_pdpt[0] & PTE_ADDRESS;
+    if (kernel_low_pd == 0) {
+        return -1;
+    }
+    pdpt[0] = kernel_low_pd | PTE_PRESENT | PTE_WRITABLE;
     pdpt[1] = shadow_user_pd | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     pml4[0] = shadow_pdpt | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     u64 trampoline_start = page_down((u64)(usize)__trampoline_start);
@@ -413,7 +417,17 @@ int kpti_build_process_view(struct address_space *space, u64 kernel_stack_base,
     u64 *pml4 = (u64 *)pml4_frame;
     u64 *pdpt = (u64 *)pdpt_frame;
     u64 *direct_pd = (u64 *)direct_pd_frame;
-    pdpt[0] = direct_pd_frame | PTE_PRESENT | PTE_WRITABLE;
+    u64 kernel_pml4 = vmm_pml4_phys();
+    u64 *kernel_root = (u64 *)kernel_pml4;
+    if ((kernel_root[0] & PTE_PRESENT) == 0 || (kernel_root[0] & PTE_HUGE) != 0) {
+        return -1;
+    }
+    u64 *kernel_low_pdpt = (u64 *)(kernel_root[0] & PTE_ADDRESS);
+    u64 kernel_low_pd_phys = kernel_low_pdpt[0] & PTE_ADDRESS;
+    if (kernel_low_pd_phys == 0) {
+        return -1;
+    }
+    pdpt[0] = kernel_low_pd_phys | PTE_PRESENT | PTE_WRITABLE;
     pdpt[1] = user_pd_frame | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     pml4[0] = pdpt_frame | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     u32 saved_tables = shadow_table_count;

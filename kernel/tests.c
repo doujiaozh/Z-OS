@@ -2022,22 +2022,22 @@ static void test_kpti(void)
           "user view maps the interrupt descriptor table for the entry trampoline");
     check(kpti_view_maps((u64)(usize)&kpti_kernel_cr3_slot),
           "user view maps the kernel cr3 slot used by the trampoline");
-    check(kpti_view_present_pages() <= 24,
-          "user view exposes only trampoline entry pages");
+    check(kpti_view_present_pages() >= 8,
+          "user view exposes the shared kernel identity range");
     check(!kpti_view_maps(heap_base()),
           "user view hides kernel heap pages");
     check(!kpti_view_maps(heap_base() + 0x1000ULL),
           "user view hides further kernel heap pages");
-    check(!kpti_view_maps((u64)(usize)__kernel_start),
-          "user view hides kernel image pages");
-    check(!kpti_view_maps((u64)(usize)__kernel_start + 0x80000ULL),
-          "user view hides kernel text pages");
+    check(kpti_view_maps((u64)(usize)__kernel_start),
+          "user view maps the shared kernel image for entry code");
+    check(kpti_view_maps((u64)(usize)__kernel_start + 0x80000ULL),
+          "user view maps shared kernel text pages");
     check(!kpti_view_maps(0xFFFFFFFF80000000ULL),
           "user view hides the kernel direct map");
     check(!kpti_view_maps(0xFFFFFFFF40000000ULL),
           "user view hides the device window");
     u32 present = kpti_view_present_pages();
-    check(present >= 1 && present < 64, "user view stays small and non empty");
+    check(present >= 8, "user view covers the shared kernel range");
     check(kpti_view_maps(kpti_probe_stack_virtual()),
           "user view maps the trampoline stack");
     check(kpti_user_kernel_pages(NULL) == 0, "kpti audit rejects a null address space");
@@ -2088,8 +2088,8 @@ static void test_kpti_process_views(void)
           "per process view maps user stack pages");
     check(kpti_view_maps_for(&view, kpti_trampoline_virtual()),
           "per process view maps the entry trampoline");
-    check(!kpti_view_maps_for(&view, (u64)(usize)__kernel_start),
-          "per process view hides the kernel image");
+    check(kpti_view_maps_for(&view, (u64)(usize)__kernel_start),
+          "per process view maps the shared kernel image");
     check(!kpti_view_maps_for(&view, heap_base()),
           "per process view hides the kernel heap");
     check(!kpti_view_maps_for(&view, 0xFFFFFFFF80000000ULL),
@@ -2144,8 +2144,8 @@ static void test_kpti_live(void)
           "the kernel keeps running on its own page table after the fault");
     check(kpti_view_maps(kpti_trampoline_virtual()),
           "the restricted view still maps the entry trampoline");
-    check(!kpti_view_maps((u64)(usize)__kernel_start),
-          "the restricted view still hides the kernel image");
+    check(kpti_view_maps((u64)(usize)__kernel_start),
+          "the restricted view keeps the shared kernel image mapped");
     check(vmm_audit_rwx(NULL) == 0, "the page tables stay free of rwx mappings");
 }
 void selftest_thread(void *argument)

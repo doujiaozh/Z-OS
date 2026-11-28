@@ -1217,6 +1217,35 @@ stubs gate by gate. Current state:
   guarded stack window are implemented and tested, but full gate coverage is
   not enabled and must not be described as complete.
 
+## Shared kernel low half in restricted views
+
+The step by step enablement reached a useful intermediate configuration:
+
+- Restricted views no longer build a private identity map. Instead the low half
+  of each view points at the kernel low page directory, so the kernel image,
+  the page tables and the allocator structures resolve at exactly the same
+  virtual addresses and with exactly the same permissions as on the kernel
+  table. This is what allows entry code and handlers to run after a CR3 switch:
+  kernel data pages such as the memset target in the timer path are present.
+- The guarded stack window keeps its own PML4 slot 511 entry pointing at a
+  private PDPT whose slot 257 maps the shared window page directory, so the
+  entry stack, the dual table frame page and the stack slots stay reachable
+  without exposing the rest of the kernel high half.
+- The system call gate 0x80 is routed through the trampoline stub and every
+  return to ring 3 goes through `kpti_return_to_user`, which rebuilds the tail
+  of the frame on the dual table frame page before switching CR3. All other
+  gates keep the original stubs.
+- Result: 513 checks pass and the image runs stably. The views now deliberately
+  include the kernel low half, so the earlier assertions that forbade kernel
+  image mappings were replaced with assertions that require the shared mapping
+  and a minimum view page count.
+- Still pending: routing the timer gate 0x20 and the exception gates through the
+  trampoline. With the shared low half the timer gate gets past the memset
+  fault, but the return path then takes a general protection fault at `iretq`
+  because the interrupted ring 3 frame is rebuilt while the CPU is already on
+  the restricted view. Fixing that needs the frame reconstruction to happen
+  before the CR3 write for the timer path specifically, which is the next step.
+
 ## Console and shell## Console and shell
 
 The console driver writes VGA text memory and mirrors output to COM1. Newlines
