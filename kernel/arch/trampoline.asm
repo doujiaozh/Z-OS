@@ -84,7 +84,7 @@ kpti_return_to_user:
 .same_table:
     iretq
 
-%macro KPTI_SWITCH 0
+%macro KPTI_ENTER 0
     mov r11, [rel kpti_kernel_cr3_slot]
     test r11, r11
     jz %%same
@@ -94,7 +94,7 @@ kpti_return_to_user:
 
 %macro KPTI_STUB_NOERR 1
 kpti_stub_%1:
-    KPTI_SWITCH
+    KPTI_ENTER
     push qword 0
     push qword %1
     jmp isr_common
@@ -102,7 +102,7 @@ kpti_stub_%1:
 
 %macro KPTI_STUB_ERR 1
 kpti_stub_%1:
-    KPTI_SWITCH
+    KPTI_ENTER
     push qword %1
     jmp isr_common
 %endmacro

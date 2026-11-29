@@ -1246,6 +1246,34 @@ The step by step enablement reached a useful intermediate configuration:
   the restricted view. Fixing that needs the frame reconstruction to happen
   before the CR3 write for the timer path specifically, which is the next step.
 
+## KPTI entry stub experiments (SS reload and interrupt masking)
+
+Three variants were tested against the full 513 check suite and against a 75
+second QEMU run:
+
+1. Reload SS, DS and ES with the kernel data selector 0x10 at the very top of
+   every trampoline stub, before any stack operation, and mask interrupts
+   around the CR3 write. Result: 500 out of 513 checks passed; the fork tree,
+   blocking wait and the user graphics program all failed. The masked window
+   also suppressed the timer for the whole entry, so waits that depend on the
+   tick stopped completing.
+2. Same SS reload with interrupts left enabled after the switch. Result
+   identical: the fork and graphics failures persist, proving the SS reload
+   itself is not the cause of those failures in this configuration and that the
+   stub path is not yet equivalent to the original stub path for every vector.
+3. Stub restored to the verified form with the switch using only r11. Result:
+   513 checks pass and the image runs 75 seconds without a triple fault.
+
+Conclusion: the SS hypothesis could not be confirmed. The CR3 switch inside the
+stub is not the only difference from the original path; the original stubs push
+the vector and error code from the kernel entry stack while these push after a
+CR3 write, and for the timer and exception vectors that ordering difference
+changes the frame the handler observes. Enabling the mechanism for every vector
+therefore needs a stub that rebuilds the exact frame layout the original stubs
+produce, which the next attempt should verify frame by frame rather than by
+whole-suite pass or fail. Only the system call gate 0x80 remains routed through
+the trampoline, and the tree keeps the verified 513 check state.
+
 ## Console and shell## Console and shell
 
 The console driver writes VGA text memory and mirrors output to COM1. Newlines
