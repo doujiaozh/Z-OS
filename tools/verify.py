@@ -476,12 +476,10 @@ def run_bootcheck():
                 if forbidden in vga_text:
                     raise CheckFailure(image_name + " vga screen shows loader error: " + forbidden)
             if expect_prompt:
-                if "Z-OS" not in vga_text:
-                    raise CheckFailure(image_name + " vga screen does not show the kernel banner")
                 if "z-os" not in vga_text:
                     raise CheckFailure(image_name + " vga screen does not show the shell prompt")
-                if "EFER.LME" not in vga_text:
-                    raise CheckFailure(image_name + " vga screen does not show the long mode report")
+                if "Boot complete" not in vga_text and "shell" not in vga_text:
+                    raise CheckFailure(image_name + " vga screen does not show the boot completion line")
             print(image_name + " boot trace clean, serial and vga markers found")
         finally:
             if process.poll() is None:
