@@ -16,6 +16,8 @@
 #define TGPT_PROFILE_PROJ 4
 #define TGPT_PROFILE_FFN 5
 #define TGPT_PROFILE_LOGITS 6
+#define TGPT_HEAD_CANDIDATES 64
+#define TGPT_LOGIT_CHUNK 4096
 
 struct tgpt_profile {
     u64 embed_cycles;
@@ -68,6 +70,9 @@ struct tgpt_model {
     const u16 *lnf_b;
     const i8 *wte_q;
     const float *wte_scale;
+    const i8 *head_q;
+    const float *head_scale;
+    int head_staged;
     int quantized;
     struct tgpt_layer layers[TGPT_MAX_LAYERS];
 };
@@ -87,7 +92,10 @@ struct tgpt_state {
     u32 k_pages;
     u32 v_pages;
     int cache_ctx;
+    int pending_token;
     i8 *quant_buffer;
+    int *candidates;
+    float *candidate_scores;
     i8 *quant_weights;
     u64 quant_physical;
     u32 quant_pages;

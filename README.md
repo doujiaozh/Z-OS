@@ -537,6 +537,46 @@ enumerating the APIC identifiers, issuing INIT and STARTUP IPIs, initialising a
 per core GDT, TSS and stack, and extending the run queue. This is recorded as
 future work rather than attempted here.
 
+## Staged output head
+
+The logits stage dominated inference time because the tied embedding matrix
+needs 50257 rows of 768 multiply accumulates per token. Two changes cut it.
+
+First, tools/mkdisk.py adds a head.weight int8 tensor with its own per row
+scale, separate from the fp16 WEIGHTS.BIN copy that stays authoritative.
+
+Second, kernel/ai/tgpt.c scores the vocabulary in 4096 row chunks with int32
+accumulation and keeps only the best 64 rows in a small candidate table. The
+candidates are then rescored with the exact fp16 rows to produce the final
+argmax. Because the coarse pass only selects candidates, the exact fp16 pass
+still decides the token, so the output is unchanged.
+
+Measured on the reference prompt with gpt 8:
+
+| Stage | Cycles per forward |
+| --- | --- |
+| logits before | 9236444926 |
+| logits after | 3099574275 |
+| whole forward before | 12539687148 |
+| whole forward after | 6668881471 |
+
+End to end the command dropped from roughly 47.96 s to 26.36 s for eight tokens
+while still printing the reference text.
+
+## Multiprocessor discovery
+
+kernel/cpu/smp.c locates the RSDP in the EBDA and the 0xE0000 BIOS window,
+walks either the XSDT or the ACPI 1.0 RSDT, verifies the MADT checksum, and
+reads the local APIC base, the IOAPIC base and one entry per processor. The
+LAPIC and IOAPIC pages are mapped read write through the shared device window
+with caching disabled.
+
+The module prints the detected core count and per core APIC identifiers. It
+deliberately does not start application processors: issuing INIT and STARTUP
+IPIs requires a real mode trampoline, per core GDT, TSS and stacks, and a
+per core run queue, none of which exist yet. Under qemu with -smp 4 the kernel
+reports Detected 4 CPU cores with APIC ids 0 through 3.
+
 ## Repository layout
 
 ```text

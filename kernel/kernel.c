@@ -20,6 +20,7 @@
 #include "rtc.h"
 #include "sched.h"
 #include "security.h"
+#include "smp.h"
 #include "serial.h"
 #include "shell.h"
 #include "string.h"
@@ -64,6 +65,7 @@ void kmain(struct boot_info *boot) {
     pmm_init(boot);
     vmm_init();
     heap_init();
+    smp_init();
     kstack_init();
     kernel_protect_init();
     vfs_init();

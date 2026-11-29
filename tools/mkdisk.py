@@ -116,6 +116,15 @@ def quantize_weights(source, destination):
             nbytes = struct.unpack("<Q", handle.read(8))[0]
             raw = handle.read(nbytes)
             data = np.frombuffer(raw, dtype="<f2").astype(np.float32)
+            if name == b"wte.weight":
+                peak = np.abs(data.reshape(tuple(dims))).max(axis=1)
+                scale = np.where(peak > 0, peak / 127.0, 1e-8).astype(np.float32)
+                codes = np.clip(np.rint(data.reshape(tuple(dims)) / scale[:, None]), -127,
+                                127).astype(np.int8)
+                sections.append((b"head.weight", [int(dims[0]), int(dims[1])], 2, codes.tobytes()))
+                sections.append((b"head.weight.q8scale", [int(dims[0]), 1], 0, scale.tobytes()))
+                sections.append((name, [int(value) for value in dims], 1, raw))
+                continue
             matrix_mode = ndim == 2 and name not in (b"wte.weight", b"wpe.weight")
             if not matrix_mode:
                 sections.append((name, [int(value) for value in dims], 1, raw))

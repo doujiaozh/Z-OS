@@ -481,8 +481,11 @@ int tgpt_state_open(struct tgpt_state *state, const struct tgpt_model *model) {
     state->logits = (float *)kmalloc((usize)model->n_vocab * sizeof(float));
     state->scores = (float *)kmalloc((usize)context * sizeof(float));
     state->quant_buffer = (i8 *)kmalloc((usize)model->n_inner * sizeof(i8));
+    state->candidates = (int *)kmalloc(TGPT_HEAD_CANDIDATES * sizeof(int));
+    state->candidate_scores = (float *)kmalloc(TGPT_HEAD_CANDIDATES * sizeof(float));
     if (state->x == NULL || state->h == NULL || state->qkv == NULL || state->attn == NULL ||
-        state->ff == NULL || state->logits == NULL || state->scores == NULL || state->quant_buffer == NULL) {
+        state->ff == NULL || state->logits == NULL || state->scores == NULL || state->quant_buffer == NULL ||
+        state->candidates == NULL || state->candidate_scores == NULL) {
         tgpt_state_close(state);
         return -1;
     }
@@ -540,6 +543,12 @@ void tgpt_state_close(struct tgpt_state *state) {
     }
     if (state->quant_buffer) {
         kfree(state->quant_buffer);
+    }
+    if (state->candidates) {
+        kfree(state->candidates);
+    }
+    if (state->candidate_scores) {
+        kfree(state->candidate_scores);
     }
     memset(state, 0, sizeof(*state));
 }
@@ -696,6 +705,10 @@ int tgpt_model_quantize(struct tgpt_model *model, const void *blob, u64 size) {
     if (model->wte == NULL) {
         return -1;
     }
+    if (tgpt_tensor_q8(source, size, "head.weight", (u64)model->n_vocab, (u64)model->n_embd, &model->head_q,
+                       &model->head_scale) == 0) {
+        model->head_staged = 1;
+    }
     for (int layer = 0; layer < model->n_layer; layer++) {
         struct tgpt_layer *entry = &model->layers[layer];
         tgpt_build_name(name, (int)sizeof(name), layer, "ln_1.weight");
@@ -742,6 +755,77 @@ int tgpt_model_quantize(struct tgpt_model *model, const void *blob, u64 size) {
     model->quantized = 1;
     return 0;
 }
+static void tgpt_head_topk(const i8 *codes, const float *scales, const i8 *vector, float vector_scale, int rows,
+                           int columns,
+                           int *candidates, float *scores, float *best_value, int *best_index) {
+    int filled = 0;
+    int worst = 0;
+    for (int chunk_start = 0; chunk_start < rows; chunk_start += TGPT_LOGIT_CHUNK) {
+        int chunk_end = chunk_start + TGPT_LOGIT_CHUNK;
+        if (chunk_end > rows) {
+            chunk_end = rows;
+        }
+        for (int row = chunk_start; row < chunk_end; row++) {
+            const i8 *weights = codes + (u64)row * columns;
+            i32 total = 0;
+            for (int column = 0; column < columns; column++) {
+                total += (i32)weights[column] * (i32)vector[column];
+            }
+            float value = (float)total * scales[row] * vector_scale;
+            if (filled < TGPT_HEAD_CANDIDATES) {
+                candidates[filled] = row;
+                scores[filled] = value;
+                filled++;
+                if (filled == TGPT_HEAD_CANDIDATES) {
+                    worst = 0;
+                    for (int index = 1; index < filled; index++) {
+                        if (scores[index] < scores[worst]) {
+                            worst = index;
+                        }
+                    }
+                }
+            } else if (value > scores[worst]) {
+                candidates[worst] = row;
+                scores[worst] = value;
+                worst = 0;
+                for (int index = 1; index < filled; index++) {
+                    if (scores[index] < scores[worst]) {
+                        worst = index;
+                    }
+                }
+            }
+        }
+    }
+    *best_value = -1e30f;
+    *best_index = 0;
+    for (int index = 0; index < filled; index++) {
+        if (scores[index] > *best_value) {
+            *best_value = scores[index];
+            *best_index = candidates[index];
+        }
+    }
+}
+
+static int tgpt_head_refine(const u16 *matrix, const float *vector, const int *candidates, int count,
+                            int columns, float *best_value) {
+    int best = candidates[0];
+    float maximum = -1e30f;
+    for (int index = 0; index < count; index++) {
+        int row = candidates[index];
+        const u16 *weights = matrix + (u64)row * columns;
+        float total = 0.0f;
+        for (int column = 0; column < columns; column++) {
+            total += vector[column] * half_to_float(weights[column]);
+        }
+        if (total > maximum) {
+            maximum = total;
+            best = row;
+        }
+    }
+    *best_value = maximum;
+    return best;
+}
+
 int tgpt_forward(struct tgpt_model *model, struct tgpt_state *state, int token, int position) {
     if (token < 0 || token >= model->n_vocab || position < 0 || position >= state->cache_ctx) {
         return -1;
@@ -852,7 +936,15 @@ int tgpt_forward(struct tgpt_model *model, struct tgpt_state *state, int token, 
     }
     tsc = tgpt_rdtsc();
     tgpt_layernorm(state->h, state->x, model->lnf_w, model->lnf_b, embd);
-    if (quantized) {
+    if (model->head_staged) {
+        tgpt_quantize_vector(state->h, state->quant_buffer, embd, &vector_scale);
+        float probe = 0.0f;
+        int best_row = 0;
+        tgpt_head_topk(model->head_q, model->head_scale, state->quant_buffer, vector_scale, model->n_vocab, embd,
+                       state->candidates, state->candidate_scores, &probe, &best_row);
+        state->pending_token = tgpt_head_refine(model->wte, state->h, state->candidates,
+                                                TGPT_HEAD_CANDIDATES, embd, &probe);
+    } else if (quantized) {
         tgpt_matvec_nt(state->h, model->wte, model->n_vocab, embd, state->logits);
     } else {
         tgpt_matvec(state->h, model->wte, model->n_vocab, embd, state->logits);
@@ -865,6 +957,9 @@ int tgpt_forward(struct tgpt_model *model, struct tgpt_state *state, int token, 
 
 
 int tgpt_greedy(struct tgpt_model *model, struct tgpt_state *state) {
+    if (model->head_staged) {
+        return state->pending_token;
+    }
     int best = 0;
     float maximum = state->logits[0];
     for (int index = 1; index < model->n_vocab; index++) {

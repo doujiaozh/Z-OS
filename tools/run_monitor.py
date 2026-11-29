@@ -41,7 +41,7 @@ def send_text(sock, text):
         if name is None:
             continue
         sock.sendall(f"sendkey {name}\n".encode())
-        time.sleep(0.06)
+        time.sleep(0.12)
     sock.sendall(b"sendkey ret\n")
     time.sleep(0.3)
 
@@ -56,7 +56,7 @@ def main():
     monitor_port = port + 1
     cmd = [QEMU,
            "-drive", f"format=raw,file={ROOT / 'disk' / 'hd.img'},if=ide,index=0,media=disk",
-           "-boot", "c", "-m", "256M", "-cpu", "max", "-no-reboot",
+           "-boot", "c", "-m", "256M", "-cpu", "max", "-smp", "4", "-no-reboot",
            "-display", "none", "-serial", f"file:{log}",
            "-monitor", f"tcp:127.0.0.1:{monitor_port},server=on,wait=off"]
     process = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -80,11 +80,29 @@ def main():
         if monitor is None:
             print("NO_MONITOR")
             return
-        monitor.settimeout(0.5)
-        monitor.recv(4096)
-        monitor.sendall(b"info status\n")
-        time.sleep(0.5)
-        send_text(monitor, command)
+        monitor.settimeout(1.0)
+        try:
+            monitor.recv(4096)
+        except socket.timeout:
+            pass
+        time.sleep(1.0)
+        try:
+            monitor.sendall(b"info status\n")
+        except OSError:
+            pass
+        time.sleep(1.0)
+        try:
+            send_text(monitor, command)
+        except OSError:
+            print("SEND_FAILED")
+            time.sleep(2.0)
+            try:
+                monitor = socket.create_connection(("127.0.0.1", monitor_port), timeout=1.0)
+                monitor.settimeout(1.0)
+                time.sleep(1.0)
+                send_text(monitor, command)
+            except OSError:
+                print("RETRY_FAILED")
         print("COMMAND_SENT")
         deadline = time.time() + 2400
         while time.time() < deadline:
