@@ -6,6 +6,7 @@
 #include "lib.h"
 #include "pmm.h"
 #include "string.h"
+#include "timer.h"
 #include "vmm.h"
 
 #define SMP_RSDP_SIGNATURE "RSD PTR "
