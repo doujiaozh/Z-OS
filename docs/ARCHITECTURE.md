@@ -1296,6 +1296,26 @@ produce, which the next attempt should verify frame by frame rather than by
 whole-suite pass or fail. Only the system call gate 0x80 remains routed through
 the trampoline, and the tree keeps the verified 513 check state.
 
+## Deep page table clone attempt (reverted)
+
+Following the isolated page directory fix the next step was to deep copy the whole kernel low
+page table chain: a private page directory plus private copies of every page table under it,
+with the user bit cleared only on the copies, so the shared kernel tables stay untouched.
+
+Result: 505 out of 513 checks passed. The eight failures were the POSIX user program, its wait
+timeout and signal observations, the user graphics program and its framebuffer pixel checks.
+Cloning the tables changed the effective mappings the user programs see, because those tables
+also carry the user code and stack entries that the process address space depends on, so a
+cleared user bit on the copy removes user access to pages the program must reach. Copying a
+page table cannot be done per kernel range alone when the same table also holds user mappings;
+the split has to follow the mapping range, not the table boundary.
+
+The attempt was reverted. The committed state keeps the isolated kernel page directory clone,
+513 checks green and an 80 second stable run. Enabling the timer and exception gates needs the
+kernel low mappings to live in tables that contain no user entries, which means reorganising the
+address space so kernel and user pages never share a page table, and that is a layout change
+rather than a copy strategy change.
+
 ## Console and shell## Console and shell
 
 The console driver writes VGA text memory and mirrors output to COM1. Newlines
