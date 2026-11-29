@@ -1316,6 +1316,43 @@ kernel low mappings to live in tables that contain no user entries, which means 
 address space so kernel and user pages never share a page table, and that is a layout change
 rather than a copy strategy change.
 
+## Kernel relocation to a dedicated PML4 slot (blocked)
+
+The proposed endgame was to move the kernel image out of the low identity region into a
+dedicated PML4 slot so kernel and user pages never share a page table. A minimal experiment
+was run before touching the rest of the system, following the instruction to verify the
+address move on its own first.
+
+What was tried:
+
+1. Linker base changed from 0x100000 to the canonical address for slot 256,
+   0xFFFF800000100000, with `.text`, `.trampoline`, `.rodata`, `.data` and `.bss` all placed
+   there.
+2. Stage 2 page tables extended so PML4[256] points at the same page directory that maps the
+   kernel image, giving the new base a mapping before the far jump into long mode.
+3. Kernel build switched from `-mcmodel=small` to `-mcmodel=large`, because the small model
+   emits absolute 32 bit relocations that cannot reach a canonical address above 4 GiB.
+
+Results:
+
+- With the non canonical address 0x0000800000100000 the link failed outright: LLD reported
+  `relocation R_X86_64_32 out of range` for dozens of objects, confirming that the small
+  code model cannot address the new base.
+- With the canonical address and the large code model the C objects linked, but the AP
+  bootstrap trampoline failed to link: `kernel/arch/ap_trampoline.asm` is 16 bit real mode
+  code that the AP startup path copies into low memory below 1 MiB and executes there with
+  `mov sp, 0x7C00` and real mode segment arithmetic. It cannot live at a canonical kernel
+  address, so it must stay below 1 MiB regardless of where the kernel image goes.
+
+Conclusion: relocating the whole kernel image is not a mechanical linker change. The boot
+trampoline, the AP trampoline and the real mode transition code all need to stay in low
+physical memory, which means the kernel image needs a split layout: low stubs plus a high
+kernel, with the loader mapping both. That is a multi part change spanning stage 2, the AP
+startup path and the linker script, and it cannot be validated by the "minimal jump and print"
+test alone because the failure surfaces at link time. The experiment was reverted; the tree
+keeps the verified state of 513 checks, an 80 second stable run, the isolated kernel page
+directory and the trampoline register fixes.
+
 ## Console and shell## Console and shell
 
 The console driver writes VGA text memory and mirrors output to COM1. Newlines
