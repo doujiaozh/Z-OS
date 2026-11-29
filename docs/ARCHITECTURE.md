@@ -1344,6 +1344,16 @@ Results:
   `mov sp, 0x7C00` and real mode segment arithmetic. It cannot live at a canonical kernel
   address, so it must stay below 1 MiB regardless of where the kernel image goes.
 
+Second attempt with the relocation unblocked: the AP trampoline far jump was rewritten from an
+absolute `jmp dword 0x08:trampoline_long` to a computed `push 0x08 / push offset / retf`, which
+removed the out of range relocation. With that fix the kernel linked at 0xFFFF800000100000 with
+`-mcmodel=large`, stage 2 loaded the image at physical 0x100000 and additionally mapped PML4 slot
+256 to the same page directory before the far jump, and the kernel booted into long mode and
+printed up to the VMM banner (PMM, identity map, high-half direct map, device window all
+reported). It then took a general protection fault with a low RIP value and repeated real mode
+interrupt servicing, which indicates the transition still depends on low memory code and data
+that the new layout no longer maps at the place the early startup path expects.
+
 Conclusion: relocating the whole kernel image is not a mechanical linker change. The boot
 trampoline, the AP trampoline and the real mode transition code all need to stay in low
 physical memory, which means the kernel image needs a split layout: low stubs plus a high
