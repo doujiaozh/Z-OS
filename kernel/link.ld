@@ -19,6 +19,13 @@ SECTIONS
         __trampoline_end = .;
     }
 
+    .aptrampoline : ALIGN(0x1000)
+    {
+        __ap_trampoline_start = .;
+        KEEP(*(.ap_trampoline))
+        __ap_trampoline_end = .;
+    }
+
     .rodata : ALIGN(16)
     {
         *(.rodata .rodata.*)

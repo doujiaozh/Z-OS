@@ -571,11 +571,24 @@ reads the local APIC base, the IOAPIC base and one entry per processor. The
 LAPIC and IOAPIC pages are mapped read write through the shared device window
 with caching disabled.
 
-The module prints the detected core count and per core APIC identifiers. It
-deliberately does not start application processors: issuing INIT and STARTUP
-IPIs requires a real mode trampoline, per core GDT, TSS and stacks, and a
-per core run queue, none of which exist yet. Under qemu with -smp 4 the kernel
-reports Detected 4 CPU cores with APIC ids 0 through 3.
+The module prints the detected core count and the APIC identifiers, and it
+reads back the LAPIC identifier and version registers to prove that the device
+window mapping works. Under qemu with -smp 4 the kernel reports Detected 4 CPU
+cores with APIC ids 0 through 3 and reads LAPIC version 0x00050014.
+
+Application processor startup is deferred. kernel/arch/ap_trampoline.asm holds
+a sixteen bit entry that loads a local GDT, sets CR4.PAE, CR0.PG and EFER.LME,
+and long jumps into a sixty four bit landing pad. The kernel copies that payload
+to 0x8000, writes the GDT descriptors, the page table root, the stack top and
+the C entry address into the page, and can emit the INIT, SIPI, SIPI sequence
+to the local APIC. That sequence is not enabled by default.
+
+During bringup the LAPIC writes were verified: the spurious vector register
+reads back 0x1FF and the version register reads back 0x00050014, so the mapping
+is sound. Sending INIT plus two SIPI requests stalled the bootstrap processor
+under qemu 7 with TCG, so the kernel reports the processor count and the
+deferred state instead of risking a hang on boot. Completing the handoff needs
+a stable INIT-SIPI path, a per core GDT and TSS, and a per core run queue.
 
 ## Repository layout
 

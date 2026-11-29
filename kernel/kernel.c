@@ -67,6 +67,7 @@ void kmain(struct boot_info *boot) {
     heap_init();
     smp_init();
     kstack_init();
+    smp_start_aps();
     kernel_protect_init();
     vfs_init();
     ata_init();
