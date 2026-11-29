@@ -85,11 +85,13 @@ kpti_return_to_user:
     iretq
 
 %macro KPTI_ENTER 0
-    mov r11, [rel kpti_kernel_cr3_slot]
-    test r11, r11
+    push rax
+    mov rax, [rel kpti_kernel_cr3_slot]
+    test rax, rax
     jz %%same
-    mov cr3, r11
+    mov cr3, rax
 %%same:
+    pop rax
 %endmacro
 
 %macro KPTI_STUB_NOERR 1

@@ -1264,7 +1264,17 @@ second QEMU run:
 3. Stub restored to the verified form with the switch using only r11. Result:
    513 checks pass and the image runs 75 seconds without a triple fault.
 
-Conclusion: the SS hypothesis could not be confirmed. The CR3 switch inside the
+Frame by frame comparison: dumping the timer frame from both paths showed the layouts were
+identical field for field; the only difference was r11, which the trampoline stub clobbered with
+the kernel CR3 value. Removing that clobber with a push/rax sequence made the timer frame match the
+original path exactly, and reloading SS in `isr_common` removed the remaining SS=0000 state. With
+those two fixes the timer gate runs past entry, but the handler still faults inside memset with
+error code 0x0b (kernel write to a user page) because the interrupted user context is running on
+the restricted view while kernel static data lives in pages the view maps read only through the
+shared low half. That is a permission conflict in the shared page directory rather than a frame
+layout bug, so the timer gate stays on the original stub while the two verified fixes are kept.
+
+Conclusion: the SS hypothesis could not be confirmed as the sole cause. The CR3 switch inside the
 stub is not the only difference from the original path; the original stubs push
 the vector and error code from the kernel entry stack while these push after a
 CR3 write, and for the timer and exception vectors that ordering difference

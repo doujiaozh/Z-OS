@@ -89,6 +89,7 @@ isr_common:
     mov ax, 0x10
     mov ds, ax
     mov es, ax
+    mov ss, ax
 
     mov rdi, rsp
     call interrupt_dispatch
