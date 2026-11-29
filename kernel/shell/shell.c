@@ -10,6 +10,7 @@
 #include "kstack.h"
 #include "protect.h"
 #include "security.h"
+#include "smp.h"
 #include "task.h"
 #include "e1000.h"
 #include "icmp.h"
@@ -236,6 +237,7 @@ static void command_help(void) {
     kprintf("  postest              run the posix fd, signal and wait test program\n");
     kprintf("  guitest2             run the font, mouse and compositor test program\n");
     kprintf("  gfx [demo|test|off]  framebuffer, gfx and window manager control\n");
+    kprintf("  smpinfo              lapic timer, ioapic and irq affinity\n");
     kprintf("  diskinfo             ata block device and zfs status\n");
     kprintf("  hdload [name]        load a zdisk file into physical memory\n");
     kprintf("  gpt [prompt] [n]     run TinyGPT inference from zdisk weights\n");
@@ -1363,6 +1365,34 @@ static void command_exit(void) {
     kprintf("exit: type exit inside the desktop to leave it\n");
 }
 
+static void command_smpinfo(void) {
+    const struct smp_info *info = smp_query();
+    kprintf("smp: cpus %u enabled %u started %u\n", info->cpu_count, info->enabled_count,
+            info->started_count);
+    kprintf("smp: bsp apic %u, lapic base %p, window %p\n", info->bsp_apic_id,
+            (void *)info->lapic_base, (void *)info->lapic_window);
+    kprintf("smp: ioapic id %u, base %p, window %p\n", info->ioapic_id, (void *)info->ioapic_base,
+            (void *)info->ioapic_window);
+    kprintf("smp: ioapic version %08x, redirections %u\n", smp_ioapic_version(),
+            smp_ioapic_max_redirection());
+    kprintf("smp: lapic timer %u hz, ticks %u\n", smp_lapic_timer_frequency(),
+            smp_lapic_timer_ticks());
+    kprintf("smp: routed irqs %u\n", smp_irq_routed_count());
+    for (u32 irq = 0; irq < 4; irq++) {
+        u32 destination = smp_irq_affinity(irq);
+        if (destination == 0xFFFFFFFFu) {
+            kprintf("smp: irq %u affinity unset\n", irq);
+        } else {
+            kprintf("smp: irq %u affinity apic %u, redirection %08x\n", irq, destination,
+                    smp_ioapic_read_route(irq));
+        }
+    }
+    for (u32 index = 0; index < info->cpu_count; index++) {
+        kprintf("smp: cpu %u apic %u enabled %u online %u\n", index, info->cpus[index].apic_id,
+                info->cpus[index].enabled, info->states[index].online);
+    }
+}
+
 static void command_diskinfo(void) {
     kprintf("ata present: %s\n", ata_present() ? "yes" : "no");
     if (ata_present()) {
@@ -1850,6 +1880,8 @@ static void execute_command(int argc, char *arguments[]) {
         command_guitest2();
     } else if (strcmp(command, "gfx") == 0) {
         command_gfx(argc, arguments);
+    } else if (strcmp(command, "smpinfo") == 0) {
+        command_smpinfo();
     } else if (strcmp(command, "diskinfo") == 0) {
         command_diskinfo();
     } else if (strcmp(command, "hdload") == 0) {

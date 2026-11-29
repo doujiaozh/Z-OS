@@ -112,6 +112,12 @@ void kmain(struct boot_info *boot) {
 
     interrupts_enable();
     kprintf("Interrupts enabled at %u Hz\n", timer_frequency());
+    if (smp_lapic_timer_init(TIMER_FREQUENCY) == 0) {
+        kprintf("SMP: lapic timer active at %u hz, ticks %u\n", smp_lapic_timer_frequency(),
+                smp_lapic_timer_ticks());
+    } else {
+        kprintf("SMP: lapic timer unavailable, pit remains the tick source\n");
+    }
 
     struct rtc_time time;
     rtc_read(&time);

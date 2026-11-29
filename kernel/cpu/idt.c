@@ -1,4 +1,5 @@
 #include "interrupts.h"
+#include "smp.h"
 #include "gdt.h"
 #include "pic.h"
 #include "io.h"
@@ -140,9 +141,20 @@ void interrupt_dispatch(struct registers *registers) {
         exception_panic(registers);
         return;
     }
+    if (vector == SMP_LAPIC_TIMER_VECTOR) {
+        smp_lapic_timer_tick();
+        return;
+    }
+    if (vector == SMP_LAPIC_SPURIOUS_VECTOR) {
+        smp_lapic_eoi();
+        return;
+    }
     if (vector >= 32 && vector < 48) {
         u8 irq = (u8)(vector - 32);
         pic_send_eoi(irq);
+        if (smp_irq_routed_count() > 0) {
+            smp_lapic_eoi();
+        }
         if (irq == PIC_IRQ_TIMER) {
             timer_irq_handler();
         } else if (irq == PIC_IRQ_KEYBOARD) {

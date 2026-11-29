@@ -45,8 +45,44 @@ struct smp_info {
     struct smp_cpu_state states[SMP_MAX_CPUS];
 };
 
+#define SMP_IRQ_BASE 0x20
+#define SMP_IRQ_COUNT 24
+#define SMP_LAPIC_TIMER_VECTOR 0xFE
+#define SMP_LAPIC_SPURIOUS_VECTOR 0xFF
+#define SMP_IOAPIC_REG_SELECT 0x00
+#define SMP_IOAPIC_REG_WINDOW 0x10
+#define SMP_IOAPIC_REG_VERSION 0x01
+#define SMP_IOAPIC_REG_REDIRECT 0x10
+
+#define SMP_TIMER_MODE_ONESHOT 0
+#define SMP_TIMER_MODE_PERIODIC 1
+
+struct smp_irq_route {
+    u32 irq;
+    u32 vector;
+    u32 destination_apic;
+    u32 masked;
+    u32 programmed;
+};
+
 void smp_init(void);
 void smp_start_aps(void);
+u32 smp_ioapic_version(void);
+u32 smp_ioapic_max_redirection(void);
+int smp_ioapic_set_route(u32 irq, u32 apic_id, u32 vector, bool masked);
+int smp_ioapic_mask_irq(u32 irq);
+int smp_ioapic_route_to_cpu(u32 irq, u32 cpu_index);
+u32 smp_ioapic_read_route(u32 irq);
+u32 smp_irq_affinity(u32 irq);
+u32 smp_irq_routed_count(void);
+u32 smp_lapic_timer_frequency(void);
+int smp_lapic_timer_start(u32 hertz, u32 mode);
+int smp_lapic_timer_init(u32 hertz);
+int smp_lapic_timer_stop(void);
+u32 smp_lapic_timer_ticks(void);
+void smp_lapic_timer_tick(void);
+u64 smp_lapic_timer_calibrate(void);
+void smp_timer_report(void);
 const struct smp_info *smp_query(void);
 u32 smp_cpu_count(void);
 u32 smp_started_count(void);

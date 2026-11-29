@@ -381,6 +381,209 @@ static void smp_copy_trampoline(u64 stack_top, u64 entry) {
             (void *)SMP_AP_BOOT_ADDRESS, (void *)descriptors, (void *)stack_top, (void *)entry);
 }
 
+static struct smp_irq_route irq_routes[SMP_IRQ_COUNT];
+static volatile u32 lapic_timer_ticks_value = 0;
+static volatile u32 lapic_timer_hz = 0;
+static volatile u32 lapic_timer_running = 0;
+static u32 lapic_timer_divisor = 16;
+static u32 lapic_timer_reload = 0;
+
+static u32 ioapic_read(u32 reg) {
+    volatile u32 *select = (volatile u32 *)(usize)info.ioapic_window;
+    volatile u32 *window = (volatile u32 *)(usize)(info.ioapic_window + SMP_IOAPIC_REG_WINDOW);
+    *select = reg;
+    return *window;
+}
+
+static void ioapic_write(u32 reg, u32 value) {
+    volatile u32 *select = (volatile u32 *)(usize)info.ioapic_window;
+    volatile u32 *window = (volatile u32 *)(usize)(info.ioapic_window + SMP_IOAPIC_REG_WINDOW);
+    *select = reg;
+    *window = value;
+}
+
+u32 smp_ioapic_version(void) {
+    if (info.ioapic_window == 0) {
+        return 0;
+    }
+    return ioapic_read(SMP_IOAPIC_REG_VERSION);
+}
+
+u32 smp_ioapic_max_redirection(void) {
+    u32 version = smp_ioapic_version();
+    return ((version >> 16) & 0xFF) + 1;
+}
+
+int smp_ioapic_set_route(u32 irq, u32 apic_id, u32 vector, bool masked) {
+    if (info.ioapic_window == 0 || irq >= SMP_IRQ_COUNT) {
+        return -1;
+    }
+    u32 limit = smp_ioapic_max_redirection();
+    if (irq >= limit) {
+        return -1;
+    }
+    u32 low = vector;
+    if (masked) {
+        low |= 0x10000;
+    }
+    u32 high = (apic_id & 0xFF) << 24;
+    u32 index = SMP_IOAPIC_REG_REDIRECT + irq * 2;
+    ioapic_write(index + 1, high);
+    ioapic_write(index, low);
+    irq_routes[irq].irq = irq;
+    irq_routes[irq].vector = vector;
+    irq_routes[irq].destination_apic = apic_id;
+    irq_routes[irq].masked = masked ? 1 : 0;
+    irq_routes[irq].programmed = 1;
+    return 0;
+}
+
+int smp_ioapic_mask_irq(u32 irq) {
+    if (info.ioapic_window == 0 || irq >= SMP_IRQ_COUNT) {
+        return -1;
+    }
+    u32 index = SMP_IOAPIC_REG_REDIRECT + irq * 2;
+    u32 low = ioapic_read(index);
+    ioapic_write(index, low | 0x10000);
+    irq_routes[irq].masked = 1;
+    return 0;
+}
+
+int smp_ioapic_route_to_cpu(u32 irq, u32 cpu_index) {
+    if (cpu_index >= info.cpu_count || irq >= SMP_IRQ_COUNT) {
+        return -1;
+    }
+    u32 apic_id = info.cpus[cpu_index].apic_id;
+    return smp_ioapic_set_route(irq, apic_id, SMP_IRQ_BASE + irq, false);
+}
+
+u32 smp_ioapic_read_route(u32 irq) {
+    if (info.ioapic_window == 0 || irq >= SMP_IRQ_COUNT) {
+        return 0;
+    }
+    u32 index = SMP_IOAPIC_REG_REDIRECT + irq * 2;
+    return ioapic_read(index);
+}
+
+u32 smp_irq_affinity(u32 irq) {
+    if (irq >= SMP_IRQ_COUNT) {
+        return 0xFFFFFFFFu;
+    }
+    if (!irq_routes[irq].programmed) {
+        return 0xFFFFFFFFu;
+    }
+    return irq_routes[irq].destination_apic;
+}
+
+u32 smp_irq_routed_count(void) {
+    u32 count = 0;
+    for (u32 index = 0; index < SMP_IRQ_COUNT; index++) {
+        if (irq_routes[index].programmed) {
+            count++;
+        }
+    }
+    return count;
+}
+
+u64 smp_lapic_timer_calibrate(void) {
+    if (!smp_lapic_ready()) {
+        return 0;
+    }
+    lapic_write(LAPIC_REG_TIMER_DIVIDE, 0x03);
+    lapic_write(LAPIC_REG_LVT_TIMER, SMP_LAPIC_TIMER_VECTOR | 0x10000);
+    lapic_write(LAPIC_REG_TIMER_INITIAL, 0xFFFFFFFFu);
+    u64 start = timer_uptime_ms();
+    u64 start_ticks = timer_ticks();
+    while (timer_ticks() - start_ticks < 5) {
+        cpu_pause();
+    }
+    u64 elapsed_ms = timer_uptime_ms() - start;
+    u32 remaining = lapic_read(LAPIC_REG_TIMER_CURRENT);
+    lapic_write(LAPIC_REG_TIMER_INITIAL, 0);
+    if (elapsed_ms == 0) {
+        return 0;
+    }
+    u64 elapsed_ticks = (u64)(0xFFFFFFFFu - remaining);
+    return elapsed_ticks * 1000 / elapsed_ms;
+}
+
+int smp_lapic_timer_start(u32 hertz, u32 mode) {
+    if (!smp_lapic_ready() || hertz == 0) {
+        return -1;
+    }
+    u64 frequency = smp_lapic_timer_calibrate();
+    if (frequency == 0) {
+        return -1;
+    }
+    u32 reload = (u32)(frequency / hertz);
+    if (reload == 0) {
+        reload = 1;
+    }
+    u32 lvt = SMP_LAPIC_TIMER_VECTOR;
+    if (mode == SMP_TIMER_MODE_PERIODIC) {
+        lvt |= 0x20000;
+    } else {
+        lvt |= 0x10000;
+    }
+    lapic_write(LAPIC_REG_SVR, lapic_read(LAPIC_REG_SVR) | SMP_LAPIC_SPURIOUS_VECTOR);
+    lapic_write(LAPIC_REG_TIMER_DIVIDE, 0x03);
+    lapic_write(LAPIC_REG_LVT_TIMER, lvt);
+    lapic_write(LAPIC_REG_TIMER_INITIAL, reload);
+    lapic_timer_divisor = 16;
+    lapic_timer_reload = reload;
+    lapic_timer_hz = hertz;
+    lapic_timer_running = 1;
+    lapic_timer_ticks_value = 0;
+    return 0;
+}
+
+int smp_lapic_timer_stop(void) {
+    if (!smp_lapic_ready()) {
+        return -1;
+    }
+    lapic_write(LAPIC_REG_TIMER_INITIAL, 0);
+    lapic_write(LAPIC_REG_LVT_TIMER, SMP_LAPIC_TIMER_VECTOR | 0x10000);
+    lapic_timer_running = 0;
+    return 0;
+}
+
+u32 smp_lapic_timer_ticks(void) {
+    return lapic_timer_ticks_value;
+}
+
+u32 smp_lapic_timer_frequency(void) {
+    return lapic_timer_hz;
+}
+
+void smp_lapic_timer_tick(void) {
+    __atomic_add_fetch(&lapic_timer_ticks_value, 1, __ATOMIC_RELAXED);
+    lapic_write(LAPIC_REG_EOI, 0);
+}
+
+void smp_lapic_eoi(void) {
+    if (smp_lapic_ready()) {
+        lapic_write(LAPIC_REG_EOI, 0);
+    }
+}
+
+void smp_timer_report(void) {
+    kprintf("SMP: lapic timer vector %u, divisor %u, reload %u, running %u, ticks %u\n",
+            SMP_LAPIC_TIMER_VECTOR, lapic_timer_divisor, lapic_timer_reload, lapic_timer_running,
+            lapic_timer_ticks_value);
+    kprintf("SMP: ioapic version %08x, redirections %u, routed irqs %u, affinity irq1 apic %u\n",
+            smp_ioapic_version(), smp_ioapic_max_redirection(), smp_irq_routed_count(), smp_irq_affinity(1));
+}
+
+int smp_lapic_timer_init(u32 hertz) {
+    if (!smp_lapic_ready()) {
+        return -1;
+    }
+    if (smp_lapic_timer_start(hertz, SMP_TIMER_MODE_PERIODIC) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
 void smp_start_aps(void) {
     if (!smp_lapic_ready() || info.cpu_count <= 1) {
         kprintf("SMP: no application processors to start\n");
@@ -391,4 +594,18 @@ void smp_start_aps(void) {
     kprintf("SMP: lapic id %u, version %08x, svr %08x\n", identifier, version, lapic_read(LAPIC_REG_SVR));
     kprintf("SMP: %u application processors present, startup deferred\n", info.enabled_count - 1);
     info.started_count = 0;
+    u32 routed = 0;
+    for (u32 irq = 0; irq < SMP_IRQ_COUNT; irq++) {
+        if (irq < info.cpu_count && irq < 2) {
+            if (smp_ioapic_set_route(irq, info.cpus[0].apic_id, SMP_IRQ_BASE + irq, true) == 0) {
+                routed++;
+            }
+        } else {
+            smp_ioapic_mask_irq(irq);
+        }
+    }
+    kprintf("SMP: ioapic version %08x, redirections %u, affinity prepared %u\n",
+            smp_ioapic_version(), smp_ioapic_max_redirection(), routed);
+    kprintf("SMP: irq affinity irq0 apic %u, irq1 apic %u\n", smp_irq_affinity(0),
+            smp_irq_affinity(1));
 }

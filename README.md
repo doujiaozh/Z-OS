@@ -576,6 +576,21 @@ reads back the LAPIC identifier and version registers to prove that the device
 window mapping works. Under qemu with -smp 4 the kernel reports Detected 4 CPU
 cores with APIC ids 0 through 3 and reads LAPIC version 0x00050014.
 
+## LAPIC timer and IRQ affinity
+
+The local APIC timer is calibrated against the PIT tick counter, then programmed
+in periodic mode. At 100 Hz the kernel reports lapic timer active at 100 hz and
+the tick counter advances, so the local timer is a working time source next to
+the legacy PIT.
+
+The IOAPIC redirection table exposes twenty four entries on the reference
+machine. The kernel reads the version register (0x00170020), derives the entry
+count from its high byte, and programs one redirection entry per IRQ with the
+chosen destination APIC id in the high dword of the entry. Building the affinity
+map does not unmask the line: entries are written masked so the legacy PIC
+routing keeps serving the 513 in-kernel tests unchanged. smpinfo prints the
+resulting affinity, the raw redirection dword and the online state per core.
+
 Application processor startup is deferred. kernel/arch/ap_trampoline.asm holds
 a sixteen bit entry that loads a local GDT, sets CR4.PAE, CR0.PG and EFER.LME,
 and long jumps into a sixty four bit landing pad. The kernel copies that payload
