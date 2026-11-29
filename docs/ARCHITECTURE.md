@@ -1274,6 +1274,18 @@ the restricted view while kernel static data lives in pages the view maps read o
 shared low half. That is a permission conflict in the shared page directory rather than a frame
 layout bug, so the timer gate stays on the original stub while the two verified fixes are kept.
 
+Page directory isolation: the restricted views no longer point at the kernel low page
+directory. Each view allocates its own page directory, copies every kernel entry with
+`PTE_USER` cleared, and clears the user bit on entries of shared page tables as well.
+Copying the directory alone was not enough: `ensure_table` makes the user bit sticky once
+a table is reached through a user mapping, so a shared page table keeps presenting kernel
+pages as user pages and the kernel write is rejected. With the directory copy in place the
+memset fault in the timer path changed from a user-page write violation to a plain page
+fault on the LAPIC window, which was then addressed by attaching the shared device window
+to the view high half. With those two fixes the system keeps 513 checks green and runs
+stable, while the timer gate still has to stay on the original stub because the shared
+page tables cannot be rewritten without disturbing the kernel mapping itself.
+
 Conclusion: the SS hypothesis could not be confirmed as the sole cause. The CR3 switch inside the
 stub is not the only difference from the original path; the original stubs push
 the vector and error code from the kernel entry stack while these push after a

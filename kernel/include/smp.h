@@ -82,6 +82,7 @@ int smp_lapic_timer_stop(void);
 u32 smp_lapic_timer_ticks(void);
 void smp_lapic_timer_tick(void);
 void smp_lapic_eoi(void);
+u64 smp_lapic_window_base(void);
 u64 smp_lapic_timer_calibrate(void);
 void smp_timer_report(void);
 const struct smp_info *smp_query(void);

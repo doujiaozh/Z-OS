@@ -72,6 +72,43 @@ static int map_view_page(u64 *direct_pd, u64 virtual_address, u64 physical_addre
     return 0;
 }
 
+static int attach_device_window(u64 *view_high_pdpt) {
+    u64 kernel_high = vmm_high_pml4_entry();
+    if (kernel_high == 0 || (kernel_high & PTE_PRESENT) == 0) {
+        return 0;
+    }
+    u64 *kernel_high_pdpt = (u64 *)(kernel_high & PTE_ADDRESS);
+    u64 device_entry = kernel_high_pdpt[509];
+    if ((device_entry & PTE_PRESENT) == 0) {
+        return 0;
+    }
+    view_high_pdpt[509] = device_entry;
+    return 0;
+}
+
+static int clone_kernel_low_pd(u64 *out_pd_frame) {
+    u64 kernel_pml4 = vmm_pml4_phys();
+    u64 *kernel_root = (u64 *)kernel_pml4;
+    if ((kernel_root[0] & PTE_PRESENT) == 0 || (kernel_root[0] & PTE_HUGE) != 0) {
+        return -1;
+    }
+    u64 *kernel_low_pdpt = (u64 *)(kernel_root[0] & PTE_ADDRESS);
+    u64 kernel_low_pd_phys = kernel_low_pdpt[0] & PTE_ADDRESS;
+    if (kernel_low_pd_phys == 0) {
+        return -1;
+    }
+    u64 *source = (u64 *)kernel_low_pd_phys;
+    u64 *target = (u64 *)out_pd_frame;
+    for (u32 index = 0; index < 512; index++) {
+        u64 entry = source[index];
+        target[index] = entry & ~PTE_USER;
+        if ((entry & PTE_PRESENT) == 0 || (entry & PTE_HUGE) != 0) {
+            continue;
+        }
+    }
+    return 0;
+}
+
 static int seal_user_directory(u64 *sealed_pd, u64 source_pd_physical) {
     u64 *source = (u64 *)source_pd_physical;
     for (u32 index = 0; index < VMM_HEAP_FIRST_PD; index++) {
@@ -106,11 +143,14 @@ int kpti_build_view(void) {
     u64 *pml4 = (u64 *)shadow_pml4;
     u64 *pdpt = (u64 *)shadow_pdpt;
     u64 *direct_pd = (u64 *)shadow_direct_pd;
-    u64 kernel_low_pd = kernel_pdpt[0] & PTE_ADDRESS;
-    if (kernel_low_pd == 0) {
+    u64 shadow_low_pd = zeroed_frame();
+    if (shadow_low_pd == 0) {
         return -1;
     }
-    pdpt[0] = kernel_low_pd | PTE_PRESENT | PTE_WRITABLE;
+    if (clone_kernel_low_pd((u64 *)shadow_low_pd) != 0) {
+        return -1;
+    }
+    pdpt[0] = shadow_low_pd | PTE_PRESENT | PTE_WRITABLE;
     pdpt[1] = shadow_user_pd | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     pml4[0] = shadow_pdpt | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     u64 trampoline_start = page_down((u64)(usize)__trampoline_start);
@@ -168,6 +208,9 @@ int kpti_build_view(void) {
         }
         u64 *view_pdpt = (u64 *)view_high_pdpt;
         view_pdpt[KSTACK_WINDOW_PDPT_SLOT] = window_pd | PTE_PRESENT | PTE_WRITABLE;
+        if (attach_device_window(view_pdpt) != 0) {
+            return -1;
+        }
         pml4[511] = view_high_pdpt | PTE_PRESENT | PTE_WRITABLE;
     }
     state.kernel_cr3 = kernel_pml4_physical;
@@ -417,17 +460,17 @@ int kpti_build_process_view(struct address_space *space, u64 kernel_stack_base,
     u64 *pml4 = (u64 *)pml4_frame;
     u64 *pdpt = (u64 *)pdpt_frame;
     u64 *direct_pd = (u64 *)direct_pd_frame;
-    u64 kernel_pml4 = vmm_pml4_phys();
-    u64 *kernel_root = (u64 *)kernel_pml4;
-    if ((kernel_root[0] & PTE_PRESENT) == 0 || (kernel_root[0] & PTE_HUGE) != 0) {
+    u64 view_low_pd = zeroed_frame();
+    if (view_low_pd == 0) {
         return -1;
     }
-    u64 *kernel_low_pdpt = (u64 *)(kernel_root[0] & PTE_ADDRESS);
-    u64 kernel_low_pd_phys = kernel_low_pdpt[0] & PTE_ADDRESS;
-    if (kernel_low_pd_phys == 0) {
+    if (view->frame_count < KPTI_VIEW_FRAMES) {
+        view->frames[view->frame_count++] = view_low_pd;
+    }
+    if (clone_kernel_low_pd((u64 *)view_low_pd) != 0) {
         return -1;
     }
-    pdpt[0] = kernel_low_pd_phys | PTE_PRESENT | PTE_WRITABLE;
+    pdpt[0] = view_low_pd | PTE_PRESENT | PTE_WRITABLE;
     pdpt[1] = user_pd_frame | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     pml4[0] = pdpt_frame | PTE_PRESENT | PTE_WRITABLE | PTE_USER;
     u32 saved_tables = shadow_table_count;
@@ -467,6 +510,9 @@ int kpti_build_process_view(struct address_space *space, u64 kernel_stack_base,
         }
         u64 *process_pdpt = (u64 *)process_high_pdpt;
         process_pdpt[KSTACK_WINDOW_PDPT_SLOT] = process_window_pd | PTE_PRESENT | PTE_WRITABLE;
+        if (attach_device_window(process_pdpt) != 0) {
+            return -1;
+        }
         pml4[511] = process_high_pdpt | PTE_PRESENT | PTE_WRITABLE;
         if (view->frame_count < KPTI_VIEW_FRAMES) {
             view->frames[view->frame_count++] = process_high_pdpt;

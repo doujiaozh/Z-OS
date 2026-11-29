@@ -610,3 +610,7 @@ void smp_start_aps(void) {
     kprintf("SMP: irq affinity irq0 apic %u, irq1 apic %u\n", smp_irq_affinity(0),
             smp_irq_affinity(1));
 }
+
+u64 smp_lapic_window_base(void) {
+    return info.lapic_window != 0 ? info.lapic_window : 0;
+}

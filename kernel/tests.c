@@ -2034,8 +2034,8 @@ static void test_kpti(void)
           "user view maps shared kernel text pages");
     check(!kpti_view_maps(0xFFFFFFFF80000000ULL),
           "user view hides the kernel direct map");
-    check(!kpti_view_maps(0xFFFFFFFF40000000ULL),
-          "user view hides the device window");
+    check(kpti_view_maps(VMM_DEVICE_BASE),
+          "user view maps the shared device window for lapic access");
     u32 present = kpti_view_present_pages();
     check(present >= 8, "user view covers the shared kernel range");
     check(kpti_view_maps(kpti_probe_stack_virtual()),
@@ -2094,8 +2094,8 @@ static void test_kpti_process_views(void)
           "per process view hides the kernel heap");
     check(!kpti_view_maps_for(&view, 0xFFFFFFFF80000000ULL),
           "per process view hides the kernel direct map");
-    check(!kpti_view_maps_for(&view, 0xFFFFFFFF40000000ULL),
-          "per process view hides the device window");
+    check(kpti_view_maps_for(&view, VMM_DEVICE_BASE),
+          "per process view maps the shared device window for lapic access");
     u32 present = kpti_view_present_pages_for(&view);
     check(present >= 1, "per process view maps a non empty page set");
     check(!kpti_view_maps_for(&view, VMM_USER_SPACE_BASE + 0x200000ULL),
