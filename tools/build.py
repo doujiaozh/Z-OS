@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-KERNEL_SECTORS = 960
+KERNEL_SECTORS = 1088
 STAGE2_SECTORS = 32
 IMAGE_SIZE = 1474560
 KERNEL_LIMIT = KERNEL_SECTORS * 512

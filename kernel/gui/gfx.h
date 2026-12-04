@@ -23,6 +23,11 @@ void gfx_plot(struct gfx_surface *surface, i32 x, i32 y, u32 color);
 u32 gfx_get_pixel(const struct gfx_surface *surface, i32 x, i32 y);
 bool gfx_clip(const struct gfx_surface *surface, i32 *x, i32 *y, u32 *width, u32 *height);
 void gfx_fill_rect(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height, u32 color);
+void gfx_blend_pixel(struct gfx_surface *surface, i32 x, i32 y, u32 color, u32 alpha);
+void gfx_fill_round_rect(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height,
+                         u32 radius, u32 color);
+void gfx_fill_round_rect_alpha(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height,
+                               u32 radius, u32 color, u32 alpha);
 void gfx_hline(struct gfx_surface *surface, i32 x, i32 y, u32 length, u32 color);
 void gfx_vline(struct gfx_surface *surface, i32 x, i32 y, u32 length, u32 color);
 void gfx_frame_rect(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height, u32 color);

@@ -246,21 +246,30 @@ void wm_move_to(u32 id, i32 x, i32 y) {
     window->y = y;
 }
 
+static void wm_draw_shadow(struct gfx_surface *target, const struct wm_window *window) {
+    gfx_fill_round_rect_alpha(target, window->x + 4, window->y + 6, window->width, window->height,
+                              16, 0x00000000U, 34);
+    gfx_fill_round_rect_alpha(target, window->x + 9, window->y + 11, window->width, window->height,
+                              12, 0x00000000U, 76);
+}
+
 void wm_draw_frame(struct gfx_surface *target, const struct wm_window *window) {
     if (target == NULL || window == NULL || !window->used) {
         return;
     }
-    gfx_fill_rect(target, window->x + 4, window->y + 4, window->width, window->height, 0x00080C12U);
     if (!window->has_title) {
         gfx_frame_rect(target, window->x, window->y, window->width, window->height, 0x006B7C93U);
         return;
     }
-    gfx_fill_rect(target, window->x, window->y, window->width, WM_TITLE_HEIGHT, 0x002F6FB5U);
     gfx_frame_rect(target, window->x, window->y, window->width, window->height, 0x006B7C93U);
-    font_draw_text(target, window->x + 6, window->y + 1, window->title, 0x00F4F8FFU);
+    gfx_fill_round_rect(target, window->x, window->y, window->width, WM_TITLE_HEIGHT, 6,
+                        0x002F6FB5U);
+    gfx_hline(target, window->x + 6, window->y + WM_TITLE_HEIGHT - 1,
+              window->width > 12 ? window->width - 12 : 0, 0x00234F86U);
+    draw_text_cn(target, window->x + 6, window->y + 1, window->title, 0x00F4F8FFU);
     i32 left = window->x + (i32)window->width - WM_CLOSE_SIZE - 4;
     i32 top = window->y + 3;
-    gfx_fill_rect(target, left, top, WM_CLOSE_SIZE, WM_CLOSE_SIZE, 0x00C43B3BU);
+    gfx_fill_round_rect(target, left, top, WM_CLOSE_SIZE, WM_CLOSE_SIZE, 3, 0x00C43B3BU);
     gfx_line(target, left + 3, top + 3, left + WM_CLOSE_SIZE - 4, top + WM_CLOSE_SIZE - 4, 0x00FFFFFFU);
     gfx_line(target, left + WM_CLOSE_SIZE - 4, top + 3, left + 3, top + WM_CLOSE_SIZE - 4, 0x00FFFFFFU);
 }
@@ -274,6 +283,7 @@ int wm_compose(struct gfx_surface *target) {
         if (window == NULL || !window->visible) {
             continue;
         }
+        wm_draw_shadow(target, window);
         gfx_copy_rect(target, &window->surface, 0, 0, window->x, window->y,
                       window->width, window->height);
         wm_draw_frame(target, window);

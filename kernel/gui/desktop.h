@@ -22,6 +22,7 @@
 
 struct desktop_app {
     const char *name;
+    const char *label;
     const char *title;
     u32 width;
     u32 height;

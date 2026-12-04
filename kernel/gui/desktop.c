@@ -132,26 +132,54 @@ static void draw_icon(u32 index) {
     } else if (index == 3) {
         body = 0x007B4FA0U;
     }
-    gfx_fill_rect(desktop_target, x, y, DESKTOP_ICON_WIDTH, DESKTOP_ICON_HEIGHT - 20, DESKTOP_COLOR_ICON_BODY);
-    gfx_fill_rect(desktop_target, x + 16, y + 8, DESKTOP_ICON_WIDTH - 32, DESKTOP_ICON_HEIGHT - 36, body);
-    font_draw_text(desktop_target, x + 4, y + DESKTOP_ICON_HEIGHT - 17, apps[index].name, DESKTOP_COLOR_ICON_TEXT);
+    u32 body_height = DESKTOP_ICON_HEIGHT - 20;
+    gfx_fill_round_rect_alpha(desktop_target, x + 3, y + 4, DESKTOP_ICON_WIDTH, body_height, 10,
+                              0x00000000U, 44);
+    gfx_fill_round_rect(desktop_target, x, y, DESKTOP_ICON_WIDTH, body_height, 10,
+                        DESKTOP_COLOR_ICON_BODY);
+    i32 inner_x = x + 16;
+    i32 inner_y = y + 8;
+    i32 inner_width = DESKTOP_ICON_WIDTH - 32;
+    i32 inner_height = DESKTOP_ICON_HEIGHT - 36;
+    gfx_fill_round_rect(desktop_target, inner_x, inner_y, (u32)inner_width, (u32)inner_height, 7, body);
+    if (index == 0) {
+        gfx_fill_round_rect(desktop_target, inner_x + 18, inner_y + 6, 20, 26, 3, 0x00FFFFFFU);
+        gfx_fill_rect(desktop_target, inner_x + 22, inner_y + 12, 12, 2, body);
+        gfx_fill_rect(desktop_target, inner_x + 22, inner_y + 17, 12, 2, body);
+        gfx_fill_rect(desktop_target, inner_x + 22, inner_y + 22, 8, 2, body);
+    } else if (index == 1) {
+        font_draw_text(desktop_target, inner_x + 18, inner_y + 10, ">_", 0x00FFFFFFU);
+    } else if (index == 2) {
+        gfx_fill_round_rect(desktop_target, inner_x + 12, inner_y + 22, 7, 10, 2, 0x00FFFFFFU);
+        gfx_fill_round_rect(desktop_target, inner_x + 24, inner_y + 16, 7, 16, 2, 0x00FFFFFFU);
+        gfx_fill_round_rect(desktop_target, inner_x + 36, inner_y + 9, 7, 23, 2, 0x00FFFFFFU);
+    } else {
+        gfx_line(desktop_target, inner_x + 16, inner_y + 12, inner_x + 40, inner_y + 26, 0x00FFFFFFU);
+        gfx_line(desktop_target, inner_x + 40, inner_y + 12, inner_x + 16, inner_y + 26, 0x00FFFFFFU);
+    }
+    u32 label_width = text_width_cn(apps[index].label);
+    draw_text_cn(desktop_target, x + (i32)(DESKTOP_ICON_WIDTH - label_width) / 2,
+                 y + DESKTOP_ICON_HEIGHT - 17, apps[index].label, DESKTOP_COLOR_ICON_TEXT);
 }
 
 static void draw_status_bar(void) {
-    gfx_fill_rect(desktop_target, 0, 0, 800, DESKTOP_STATUS_HEIGHT, DESKTOP_COLOR_STATUS);
-    font_draw_text(desktop_target, 12, 6, "Z-OS 0.6 Desktop", DESKTOP_COLOR_ICON_TEXT);
-    font_draw_text(desktop_target, 320, 6, "storage online", 0x00C8D4E4U);
+    gfx_fill_round_rect(desktop_target, 0, 0, 800, DESKTOP_STATUS_HEIGHT, 8, DESKTOP_COLOR_STATUS);
+    gfx_fill_round_rect(desktop_target, 8, 4, 136, 20, 8, 0x002A4056U);
+    draw_text_cn(desktop_target, 16, 6, "Z-OS 0.6 桌面", 0x00F4F8FFU);
+    gfx_fill_round_rect(desktop_target, 300, 10, 8, 8, 4, 0x0037C26AU);
+    draw_text_cn(desktop_target, 314, 6, "存储在线", 0x00C8D4E4U);
     u64 seconds = timer_uptime_ms() / 1000;
-    char clock_text[24];
-    ksnprintf(clock_text, sizeof(clock_text), "uptime %llu s", seconds);
-    font_draw_text(desktop_target, 660, 6, clock_text, DESKTOP_COLOR_ICON_TEXT);
+    char clock_text[32];
+    ksnprintf(clock_text, sizeof(clock_text), "运行 %llu 秒", seconds);
+    gfx_fill_round_rect(desktop_target, 636, 4, 156, 20, 8, 0x002A4056U);
+    draw_text_cn(desktop_target, 646, 6, clock_text, DESKTOP_COLOR_ICON_TEXT);
 }
 
 static void draw_taskbar(void) {
     i32 top = 600 - DESKTOP_TASKBAR_HEIGHT;
-    gfx_fill_rect(desktop_target, 0, top, 800, DESKTOP_TASKBAR_HEIGHT, DESKTOP_COLOR_TASKBAR);
-    gfx_fill_rect(desktop_target, 8, top + 6, 76, DESKTOP_TASKBAR_HEIGHT - 12, 0x002F6FB5U);
-    font_draw_text(desktop_target, 18, top + 10, "Z-OS", 0x00F4F8FFU);
+    gfx_fill_round_rect(desktop_target, 0, top, 800, DESKTOP_TASKBAR_HEIGHT, 10, DESKTOP_COLOR_TASKBAR);
+    gfx_fill_round_rect(desktop_target, 8, top + 6, 76, DESKTOP_TASKBAR_HEIGHT - 12, 8, 0x002F6FB5U);
+    font_draw_text(desktop_target, 30, top + 10, "Z-OS", 0x00F4F8FFU);
     for (u32 index = 0; index < DESKTOP_MAX_APPS; index++) {
         i32 x = 0;
         i32 y = 0;
@@ -159,11 +187,13 @@ static void draw_taskbar(void) {
         taskbar_button_rect(index, &x, &y, &width);
         taskbar_buttons[index] = apps[index].open ? apps[index].id : 0;
         u32 color = apps[index].open ? 0x003A4C60U : 0x0026303CU;
-        gfx_fill_rect(desktop_target, x, y, (i32)width, DESKTOP_TASKBAR_HEIGHT - 12, color);
-        font_draw_text(desktop_target, x + 8, y + 4, apps[index].name, DESKTOP_COLOR_ICON_TEXT);
+        gfx_fill_round_rect(desktop_target, x, y, width, DESKTOP_TASKBAR_HEIGHT - 12, 6, color);
+        u32 label_width = text_width_cn(apps[index].label);
+        draw_text_cn(desktop_target, x + (i32)(width - label_width) / 2, y + 4,
+                     apps[index].label, DESKTOP_COLOR_ICON_TEXT);
     }
-    gfx_fill_rect(desktop_target, 700, top + 6, 92, DESKTOP_TASKBAR_HEIGHT - 12, 0x00C43B3BU);
-    font_draw_text(desktop_target, 714, top + 10, "Exit", 0x00FFFFFFU);
+    gfx_fill_round_rect(desktop_target, 700, top + 6, 92, DESKTOP_TASKBAR_HEIGHT - 12, 8, 0x00C43B3BU);
+    draw_text_cn(desktop_target, 730, top + 10, "退出", 0x00FFFFFFU);
 }
 
 void desktop_init(struct gfx_surface *surface) {
@@ -179,19 +209,23 @@ void desktop_init(struct gfx_surface *surface) {
     memset(taskbar_buttons, 0, sizeof(taskbar_buttons));
     wm_init();
     apps[0].name = "Files";
-    apps[0].title = "Files";
+    apps[0].label = "文件";
+    apps[0].title = "文件";
     apps[0].width = 360;
     apps[0].height = 240;
     apps[1].name = "Terminal";
-    apps[1].title = "Terminal";
+    apps[1].label = "终端";
+    apps[1].title = "终端";
     apps[1].width = 380;
     apps[1].height = 220;
     apps[2].name = "Monitor";
-    apps[2].title = "System Monitor";
+    apps[2].label = "监控";
+    apps[2].title = "系统监控";
     apps[2].width = 340;
     apps[2].height = 200;
     apps[3].name = "Exit";
-    apps[3].title = "Exit";
+    apps[3].label = "退出";
+    apps[3].title = "退出";
     apps[3].width = 200;
     apps[3].height = 120;
     for (u32 index = 0; index < DESKTOP_MAX_APPS; index++) {
@@ -301,12 +335,17 @@ static void paint_files_window(struct wm_window *window) {
         return;
     }
     fill_window_body(window);
-    gfx_fill_rect(&window->surface, 10, 34, 120, 20, 0x00DCE4EEU);
-    font_draw_text(&window->surface, 14, 36, "/disk", 0x00203040U);
-    font_draw_text(&window->surface, 10, 62, "persist.txt", 0x00203040U);
-    font_draw_text(&window->surface, 10, 84, "readme.txt", 0x00203040U);
-    gfx_fill_rect(&window->surface, 10, 110, 320, 2, 0x00C8D4E4U);
-    font_draw_text(&window->surface, 10, 120, "zfs mounted, ata primary", 0x004A5A6AU);
+    gfx_fill_round_rect(&window->surface, 10, 30, 340, 22, 6, 0x00DCE4EEU);
+    draw_text_cn(&window->surface, 16, 33, "磁盘 /", 0x00203040U);
+    gfx_fill_round_rect(&window->surface, 12, 62, 10, 12, 2, 0x002F6FB5U);
+    font_draw_text(&window->surface, 28, 60, "persist.txt", 0x00203040U);
+    draw_text_cn(&window->surface, 28, 78, "持久化配置", 0x004A5A6AU);
+    gfx_fill_round_rect(&window->surface, 12, 100, 10, 12, 2, 0x002E9E5BU);
+    font_draw_text(&window->surface, 28, 98, "readme.txt", 0x00203040U);
+    draw_text_cn(&window->surface, 28, 116, "说明文档", 0x004A5A6AU);
+    gfx_fill_rect(&window->surface, 10, 142, 340, 2, 0x00C8D4E4U);
+    draw_text_cn(&window->surface, 10, 152, "ZFS 已挂载 / ATA 主盘", 0x004A5A6AU);
+    draw_text_cn(&window->surface, 10, 196, "双击图标打开应用", 0x004A5A6AU);
 }
 
 static void paint_terminal_window(struct wm_window *window) {
@@ -314,12 +353,13 @@ static void paint_terminal_window(struct wm_window *window) {
         return;
     }
     fill_window_body(window);
-    gfx_fill_rect(&window->surface, 8, 30, 364, 176, 0x00101820U);
-    font_draw_text(&window->surface, 14, 36, "z-os:/# gui", 0x00B9E6A0U);
-    font_draw_text(&window->surface, 14, 54, "desktop shell", 0x00B9E6A0U);
-    font_draw_text(&window->surface, 14, 72, "ata + zfs online", 0x00B9E6A0U);
-    font_draw_text(&window->surface, 14, 90, "mouse events routed", 0x00B9E6A0U);
-    font_draw_text(&window->surface, 14, 108, "type exit to leave", 0x00B9E6A0U);
+    gfx_fill_round_rect(&window->surface, 8, 26, 364, 186, 6, 0x00101820U);
+    draw_text_cn(&window->surface, 14, 34, "z-os:/# 图形界面", 0x00B9E6A0U);
+    draw_text_cn(&window->surface, 14, 56, "桌面服务已启动", 0x00B9E6A0U);
+    draw_text_cn(&window->surface, 14, 78, "ATA 与 ZFS 在线", 0x00B9E6A0U);
+    draw_text_cn(&window->surface, 14, 100, "鼠标事件已接入", 0x00B9E6A0U);
+    draw_text_cn(&window->surface, 14, 122, "输入 exit 退出", 0x00B9E6A0U);
+    gfx_fill_round_rect(&window->surface, 14, 148, 8, 14, 2, 0x00B9E6A0U);
 }
 
 static void paint_monitor_window(struct wm_window *window) {
@@ -327,12 +367,18 @@ static void paint_monitor_window(struct wm_window *window) {
         return;
     }
     fill_window_body(window);
-    gfx_fill_rect(&window->surface, 12, 34, 316, 16, 0x00D9453DU);
-    gfx_fill_rect(&window->surface, 12, 54, 220, 16, 0x002E9E5BU);
-    gfx_fill_rect(&window->surface, 12, 74, 260, 16, 0x002F6FB5U);
-    font_draw_text(&window->surface, 12, 100, "cpu idle", 0x00203040U);
-    font_draw_text(&window->surface, 12, 120, "memory 8 MiB heap", 0x00203040U);
-    font_draw_text(&window->surface, 12, 140, "framebuffer 800x600", 0x00203040U);
+    gfx_fill_round_rect(&window->surface, 12, 34, 316, 16, 6, 0x00D9453DU);
+    draw_text_cn(&window->surface, 18, 36, "处理器", 0x00FFFFFFU);
+    font_draw_text(&window->surface, 296, 36, "32%", 0x00FFFFFFU);
+    gfx_fill_round_rect(&window->surface, 12, 54, 220, 16, 6, 0x002E9E5BU);
+    draw_text_cn(&window->surface, 18, 56, "内存", 0x00FFFFFFU);
+    font_draw_text(&window->surface, 200, 56, "48%", 0x00FFFFFFU);
+    gfx_fill_round_rect(&window->surface, 12, 74, 260, 16, 6, 0x002F6FB5U);
+    draw_text_cn(&window->surface, 18, 76, "显存", 0x00FFFFFFU);
+    font_draw_text(&window->surface, 240, 76, "64%", 0x00FFFFFFU);
+    draw_text_cn(&window->surface, 12, 100, "处理器 空闲", 0x00203040U);
+    draw_text_cn(&window->surface, 12, 120, "内存 8 MiB 堆", 0x00203040U);
+    draw_text_cn(&window->surface, 12, 140, "帧缓冲 800x600", 0x00203040U);
 }
 
 static void paint_app(u32 index, struct wm_window *window) {
@@ -344,7 +390,9 @@ static void paint_app(u32 index, struct wm_window *window) {
         paint_monitor_window(window);
     } else {
         fill_window_body(window);
-        font_draw_text(&window->surface, 16, 40, "click Exit to leave", 0x00203040U);
+        draw_text_cn(&window->surface, 16, 40, "点击退出按钮返回终端", 0x00203040U);
+        gfx_fill_round_rect(&window->surface, 40, 82, 120, 34, 8, 0x00C43B3BU);
+        draw_text_cn(&window->surface, 84, 91, "退出", 0x00FFFFFFU);
     }
 }
 
@@ -427,8 +475,8 @@ bool desktop_handle_mouse(const struct mouse_event *event) {
                 wm_move_to((u32)dragging_id, event->x - drag_offset_x,
                            event->y - drag_offset_y);
                 if (window->x != old_x || window->y != old_y) {
-                    dirty_union(old_x, old_y, width, height);
-                    dirty_union(window->x, window->y, width, height);
+                    dirty_union(old_x - 2, old_y - 2, width + 24, height + 28);
+                    dirty_union(window->x - 2, window->y - 2, width + 24, height + 28);
                     set_action("window dragged");
                     return true;
                 }

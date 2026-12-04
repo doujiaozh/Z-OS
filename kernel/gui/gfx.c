@@ -100,6 +100,105 @@ void gfx_fill_rect(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 hei
     }
 }
 
+void gfx_blend_pixel(struct gfx_surface *surface, i32 x, i32 y, u32 color, u32 alpha) {
+    if (surface == NULL || !surface->valid || alpha == 0) {
+        return;
+    }
+    if (x < 0 || y < 0 || x >= (i32)surface->width || y >= (i32)surface->height) {
+        return;
+    }
+    if (alpha >= 255) {
+        surface->pixels[(u32)y * surface->pitch_pixels + (u32)x] = color;
+        return;
+    }
+    u32 inverse = 255 - alpha;
+    u32 destination = surface->pixels[(u32)y * surface->pitch_pixels + (u32)x];
+    u32 red = (((color >> 16) & 0xFFU) * alpha + ((destination >> 16) & 0xFFU) * inverse + 127) / 255;
+    u32 green = (((color >> 8) & 0xFFU) * alpha + ((destination >> 8) & 0xFFU) * inverse + 127) / 255;
+    u32 blue = ((color & 0xFFU) * alpha + (destination & 0xFFU) * inverse + 127) / 255;
+    surface->pixels[(u32)y * surface->pitch_pixels + (u32)x] = (red << 16) | (green << 8) | blue;
+}
+
+static u32 gfx_round_coverage(i32 local_x, i32 local_y, u32 width, u32 height, u32 radius) {
+    if (radius == 0) {
+        return 255;
+    }
+    if (local_x < 0 || local_y < 0 || local_x >= (i32)width || local_y >= (i32)height) {
+        return 0;
+    }
+    i32 center_x = 0;
+    i32 center_y = 0;
+    if (local_x < (i32)radius && local_y < (i32)radius) {
+        center_x = (i32)radius;
+        center_y = (i32)radius;
+    } else if (local_x >= (i32)width - (i32)radius && local_y < (i32)radius) {
+        center_x = (i32)width - (i32)radius;
+        center_y = (i32)radius;
+    } else if (local_x < (i32)radius && local_y >= (i32)height - (i32)radius) {
+        center_x = (i32)radius;
+        center_y = (i32)height - (i32)radius;
+    } else if (local_x >= (i32)width - (i32)radius && local_y >= (i32)height - (i32)radius) {
+        center_x = (i32)width - (i32)radius;
+        center_y = (i32)height - (i32)radius;
+    } else {
+        return 255;
+    }
+    i32 limit = (i32)radius * 4;
+    i32 limit_squared = limit * limit;
+    u32 inside = 0;
+    for (u32 sample_y = 0; sample_y < 4; sample_y++) {
+        i32 offset_y = local_y * 4 + (i32)(sample_y * 2 + 1) - center_y * 4;
+        for (u32 sample_x = 0; sample_x < 4; sample_x++) {
+            i32 offset_x = local_x * 4 + (i32)(sample_x * 2 + 1) - center_x * 4;
+            if (offset_x * offset_x + offset_y * offset_y <= limit_squared) {
+                inside++;
+            }
+        }
+    }
+    return inside * 255 / 16;
+}
+
+void gfx_fill_round_rect_alpha(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height,
+                               u32 radius, u32 color, u32 alpha) {
+    if (surface == NULL || !surface->valid || width == 0 || height == 0 || alpha == 0) {
+        return;
+    }
+    if (radius > width / 2) {
+        radius = width / 2;
+    }
+    if (radius > height / 2) {
+        radius = height / 2;
+    }
+    i32 clipped_x = x;
+    i32 clipped_y = y;
+    u32 clipped_width = width;
+    u32 clipped_height = height;
+    if (!gfx_clip(surface, &clipped_x, &clipped_y, &clipped_width, &clipped_height)) {
+        return;
+    }
+    for (u32 row = 0; row < clipped_height; row++) {
+        i32 pixel_y = clipped_y + (i32)row;
+        for (u32 column = 0; column < clipped_width; column++) {
+            i32 pixel_x = clipped_x + (i32)column;
+            u32 coverage = gfx_round_coverage(pixel_x - x, pixel_y - y, width, height, radius);
+            if (coverage == 0) {
+                continue;
+            }
+            u32 effective = (coverage * alpha + 127) / 255;
+            if (effective >= 255) {
+                gfx_plot(surface, pixel_x, pixel_y, color);
+            } else {
+                gfx_blend_pixel(surface, pixel_x, pixel_y, color, effective);
+            }
+        }
+    }
+}
+
+void gfx_fill_round_rect(struct gfx_surface *surface, i32 x, i32 y, u32 width, u32 height,
+                         u32 radius, u32 color) {
+    gfx_fill_round_rect_alpha(surface, x, y, width, height, radius, color, 255);
+}
+
 void gfx_hline(struct gfx_surface *surface, i32 x, i32 y, u32 length, u32 color) {
     if (length > 0x7FFFFFFFU) {
         return;
