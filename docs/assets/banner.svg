@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060b16"/>
+      <stop offset="50%" stop-color="#0d1b2a"/>
+      <stop offset="100%" stop-color="#07131f"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#7cffcb"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <g opacity="0.14" stroke="#00e5ff" stroke-width="1">
+    <path d="M0 60 H1280 M0 120 H1280 M0 180 H1280 M0 240 H1280 M0 300 H1280"/>
+    <path d="M160 0 V360 M320 0 V360 M480 0 V360 M640 0 V360 M800 0 V360 M960 0 V360 M1120 0 V360"/>
+  </g>
+  <text x="64" y="128" fill="url(#accent)" font-family="Consolas,monospace" font-size="24" letter-spacing="6">FROM-SCRATCH 64-BIT OPERATING SYSTEM</text>
+  <text x="64" y="205" fill="#ffffff" font-family="Consolas,monospace" font-size="76" font-weight="700">Z-OS</text>
+  <text x="66" y="255" fill="#b8d8e8" font-family="Consolas,monospace" font-size="24">C / x86_64 ASM / 513 kernel self-tests / GUI / TCP-IP / QEMU</text>
+  <text x="66" y="300" fill="#6f97ad" font-family="Consolas,monospace" font-size="18">Version 1.6.0 "Isolation" - boots on BIOS, runs in QEMU, built from scratch</text>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520">
+  <rect width="1200" height="520" fill="#0a1220"/>
+  <text x="40" y="54" fill="#00e5ff" font-family="Consolas,monospace" font-size="28" font-weight="700">Z-OS Architecture (x86_64 long mode)</text>
+  <g font-family="Consolas,monospace" font-size="18">
+    <rect x="40" y="90" width="250" height="80" rx="10" fill="#11253a" stroke="#00e5ff"/>
+    <text x="70" y="125" fill="#fff">Stage1 / Stage2 BIOS Loader</text>
+    <text x="70" y="150" fill="#9cc7db">A20 / E820 / Long Mode</text>
+
+    <rect x="340" y="90" width="260" height="80" rx="10" fill="#11253a" stroke="#7cffcb"/>
+    <text x="370" y="125" fill="#fff">Freestanding C Kernel</text>
+    <text x="370" y="150" fill="#9cc7db">GDT / IDT / TSS / PIC / LAPIC</text>
+
+    <rect x="650" y="90" width="240" height="80" rx="10" fill="#11253a" stroke="#00e5ff"/>
+    <text x="680" y="125" fill="#fff">VMM / PMM / Heap</text>
+    <text x="680" y="150" fill="#9cc7db">PML4 / High-Half Direct Map</text>
+
+    <rect x="940" y="90" width="220" height="80" rx="10" fill="#11253a" stroke="#7cffcb"/>
+    <text x="970" y="125" fill="#fff">SMEP / SMAP / NX / KPTI</text>
+    <text x="970" y="150" fill="#9cc7db">Hardening & Isolation</text>
+
+    <rect x="40" y="220" width="340" height="90" rx="10" fill="#10202f" stroke="#00e5ff"/>
+    <text x="70" y="258" fill="#fff">Scheduler / Processes</text>
+    <text x="70" y="284" fill="#9cc7db">Preemptive threads & ring-3 ELF64, fork/wait, signals</text>
+
+    <rect x="430" y="220" width="330" height="90" rx="10" fill="#10202f" stroke="#7cffcb"/>
+    <text x="460" y="258" fill="#fff">Storage & VFS</text>
+    <text x="460" y="284" fill="#9cc7db">ATA PIO / persistent ZFS image / ramfs</text>
+
+    <rect x="810" y="220" width="350" height="90" rx="10" fill="#10202f" stroke="#00e5ff"/>
+    <text x="840" y="258" fill="#fff">Network Stack</text>
+    <text x="840" y="284" fill="#9cc7db">e1000 / ARP / IPv4 / ICMP / UDP / TCP / DHCP / DNS / HTTP</text>
+
+    <rect x="40" y="350" width="360" height="90" rx="10" fill="#10202f" stroke="#7cffcb"/>
+    <text x="70" y="388" fill="#fff">GUI / Desktop Shell</text>
+    <text x="70" y="414" fill="#9cc7db">VGA framebuffer / compositor / windows / mouse / bitmap fonts</text>
+
+    <rect x="450" y="350" width="320" height="90" rx="10" fill="#10202f" stroke="#00e5ff"/>
+    <text x="480" y="388" fill="#fff">Interactive Shell & Tools</text>
+    <text x="480" y="414" fill="#9cc7db">Directory/file commands, sysinfo, ELF launcher</text>
+
+    <rect x="820" y="350" width="340" height="90" rx="10" fill="#10202f" stroke="#7cffcb"/>
+    <text x="850" y="388" fill="#fff">Automated Verification</text>
+    <text x="850" y="414" fill="#9cc7db">513 in-kernel tests + QEMU boot/storage/network/desktop</text>
+  </g>
+</svg>
