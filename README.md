@@ -34,6 +34,11 @@ qemu-system-x86_64 -m 256M -drive format=raw,file=build/z-os.img,if=floppy -boot
 
 ---
 
+
+![Z-OS GUI](docs/gui.png)
+
+![Z-OS console](docs/console.png)
+
 ## 为什么值得关注
 
 - **真正的裸机内核**：BIOS 两阶段加载器进入 Long Mode，GDT/TSS/IDT/PIC/LAPIC、PML4 页表全部手写。
