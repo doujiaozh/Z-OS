@@ -1,4 +1,4 @@
-﻿# Z-OS
+# Z-OS
 
 ![Z-OS banner](docs/assets/banner.svg)
 
@@ -14,6 +14,13 @@
 Z-OS 不依赖 Linux/Windows/GRUB，自带两阶段 BIOS 引导、长期驻留内核、抢占式调度、独立用户进程地址空间、VFS/ATA 持久存储、e1000 完整网络栈、VGA 桌面环境、Shell 以及 513 项内核自测。它可以在一台只有 QEMU 的机器上从零构建并启动。
 
 ---
+
+## Demo
+
+- Bilibili video: https://www.bilibili.com/video/BV1nBUYzKEkd
+- Bilibili collection: https://space.bilibili.com/488508104/channel/collectiondetail?sid=9841542
+- Bilibili column: https://www.bilibili.com/opus/1283361774529150992
+- Juejin article: https://juejin.cn/post/7720503508433535016
 
 ## 30 秒上手
 
