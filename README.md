@@ -1,4 +1,4 @@
-# Z-OS
+﻿# Z-OS
 
 ![Z-OS banner](docs/assets/banner.svg)
 
@@ -34,10 +34,11 @@ qemu-system-x86_64 -m 256M -drive format=raw,file=build/z-os.img,if=floppy -boot
 
 ---
 
-
 ![Z-OS GUI](docs/gui.png)
 
 ![Z-OS console](docs/console.png)
+
+**视频演示**：[B站：从零手搓 64 位操作系统（513 项内核测试全过）](https://www.bilibili.com/video/BV1nBUYzKEkd)
 
 ## 为什么值得关注
 
